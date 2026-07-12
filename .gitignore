@@ -1,6 +1,23 @@
+# Python
 venv/
 __pycache__/
 *.pyc
+
+# Environment
 .env
-.idea/
+
+# Database
+*.db
+
+# React
+node_modules/
+dist/
+
+# Upload files
+uploads/
+
+# VS Code
 .vscode/
+
+# Logs
+*.log

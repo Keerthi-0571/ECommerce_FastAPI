@@ -63,8 +63,15 @@ class ProductCreate(BaseModel):
     supplier_id: int
 
 
-class ProductResponse(ProductCreate):
+class ProductResponse(BaseModel):
     product_id: int
+    product_name: str
+    description: str
+    price: float
+    stock: int
+    image: str | None = None
+    category_id: int
+    supplier_id: int
 
     class Config:
         from_attributes = True
@@ -120,3 +127,38 @@ class PaymentResponse(PaymentCreate):
 class Login(BaseModel):
     email: str
     password: str
+# Wishlist Schema
+
+class WishlistCreate(BaseModel):
+    user_id: int
+    product_id: int
+
+
+class WishlistResponse(BaseModel):
+    wishlist_id: int
+    user_id: int
+    product_id: int
+
+    class Config:
+        from_attributes = True
+
+
+
+# Review Schema
+
+class ReviewCreate(BaseModel):
+    user_id: int
+    product_id: int
+    rating: int
+    comment: str
+
+
+class ReviewResponse(BaseModel):
+    review_id: int
+    user_id: int
+    product_id: int
+    rating: int
+    comment: str
+
+    class Config:
+        from_attributes = True

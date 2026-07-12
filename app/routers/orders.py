@@ -15,10 +15,18 @@ router = APIRouter(
 @router.post("/", response_model=schemas.OrderResponse)
 def create_order(
     order: schemas.OrderCreate,
-    db: Session = Depends(get_db),
-    current_user=Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    return crud.create_order(db, order)
+
+    new_order = crud.create_order(db, order)
+
+    crud.create_order_details_from_cart(
+        db,
+        new_order.order_id,
+        order.user_id
+    )
+
+    return new_order
 
 
 # Get All Orders (Protected)

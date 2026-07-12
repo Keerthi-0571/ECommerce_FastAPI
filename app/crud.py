@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from app import models, schemas
-from app.utils import hash
+from app.utils import hash_password
 
 
 # Create User
@@ -8,7 +8,7 @@ def create_user(db: Session, user: schemas.UserCreate):
     db_user = models.User(
     name=user.name,
     email=user.email,
-    password=hash(user.password),
+    password=hash_password(user.password),
     phone=user.phone,
     address=user.address,
     role=user.role
@@ -39,7 +39,7 @@ def update_user(db: Session, user_id: int, user: schemas.UserCreate):
     if db_user:
         db_user.name = user.name
         db_user.email = user.email
-        db_user.password = hash(user.password)
+        db_user.password = hash_password(user.password)
         db_user.phone = user.phone
         db_user.address = user.address
 
@@ -168,19 +168,26 @@ def delete_supplier(db: Session, supplier_id: int):
         db.commit()
 
     return db_supplier
+from typing import Optional
+
 # -----------------------------
 # Product CRUD Operations
 # -----------------------------
-from typing import Optional
 
-def create_product(db: Session, product: schemas.ProductCreate):
+def create_product(
+    db: Session,
+    product: schemas.ProductCreate,
+    image=None
+):
+
     db_product = models.Product(
         product_name=product.product_name,
         description=product.description,
         price=product.price,
         stock=product.stock,
         category_id=product.category_id,
-        supplier_id=product.supplier_id
+        supplier_id=product.supplier_id,
+        image=image
     )
 
     db.add(db_product)
@@ -188,9 +195,11 @@ def create_product(db: Session, product: schemas.ProductCreate):
     db.refresh(db_product)
 
     return db_product
+from typing import Optional
 
-
-# Get Products with Search & Category Filter
+# -----------------------------
+# Get All Products
+# -----------------------------
 def get_products(
     db: Session,
     search: Optional[str] = None,
@@ -198,13 +207,11 @@ def get_products(
 ):
     query = db.query(models.Product)
 
-    # Search by product name
     if search:
         query = query.filter(
             models.Product.product_name.ilike(f"%{search}%")
         )
 
-    # Filter by category
     if category_id:
         query = query.filter(
             models.Product.category_id == category_id
@@ -213,42 +220,58 @@ def get_products(
     return query.all()
 
 
+# -----------------------------
 # Get Product By ID
-def get_product(db: Session, product_id: int):
+# -----------------------------
+def get_product(
+    db: Session,
+    product_id: int
+):
     return db.query(models.Product).filter(
         models.Product.product_id == product_id
     ).first()
 
 
-# Update Product
-def update_product(db: Session, product_id: int, product: schemas.ProductCreate):
+def update_product(
+    db: Session,
+    product_id: int,
+    product: schemas.ProductCreate,
+    image=None
+):
+
     db_product = db.query(models.Product).filter(
         models.Product.product_id == product_id
     ).first()
 
-    if db_product:
-        db_product.product_name = product.product_name
-        db_product.description = product.description
-        db_product.price = product.price
-        db_product.stock = product.stock
-        db_product.category_id = product.category_id
-        db_product.supplier_id = product.supplier_id
+    if db_product is None:
+        return None
 
-        db.commit()
-        db.refresh(db_product)
+    db_product.product_name = product.product_name
+    db_product.description = product.description
+    db_product.price = product.price
+    db_product.stock = product.stock
+    db_product.category_id = product.category_id
+    db_product.supplier_id = product.supplier_id
+
+    if image is not None:
+        db_product.image = image
+
+    db.commit()
+    db.refresh(db_product)
 
     return db_product
 
 
-# Delete Product
 def delete_product(db: Session, product_id: int):
     db_product = db.query(models.Product).filter(
         models.Product.product_id == product_id
     ).first()
 
-    if db_product:
-        db.delete(db_product)
-        db.commit()
+    if db_product is None:
+        return None
+
+    db.delete(db_product)
+    db.commit()
 
     return db_product
 # -----------------------------
@@ -466,24 +489,98 @@ def delete_payment(db: Session, payment_id: int):
         db.commit()
 
     return db_payment
-from sqlalchemy.orm import Session
-from app import models
+# -----------------------------
+# Wishlist CRUD
+# -----------------------------
 
-def search_products(
-    db: Session,
-    search: str = None,
-    category_id: int = None
-):
-    query = db.query(models.Product)
+def create_wishlist(db: Session, wishlist: schemas.WishlistCreate):
 
-    if search:
-        query = query.filter(
-            models.Product.product_name.ilike(f"%{search}%")
+    db_wishlist = models.Wishlist(
+        user_id=wishlist.user_id,
+        product_id=wishlist.product_id
+    )
+
+    db.add(db_wishlist)
+    db.commit()
+    db.refresh(db_wishlist)
+
+    return db_wishlist
+
+
+
+def get_wishlist(db: Session):
+
+    return db.query(models.Wishlist).all()
+
+
+
+# -----------------------------
+# Reviews CRUD
+# -----------------------------
+
+def create_review(db: Session, review: schemas.ReviewCreate):
+
+    db_review = models.Review(
+        user_id=review.user_id,
+        product_id=review.product_id,
+        rating=review.rating,
+        comment=review.comment
+    )
+
+    db.add(db_review)
+    db.commit()
+    db.refresh(db_review)
+
+    return db_review
+
+
+
+def get_reviews(db: Session):
+
+    return db.query(models.Review).all()
+def get_dashboard_stats(db: Session):
+
+    return {
+        "products": db.query(models.Product).count(),
+        "users": db.query(models.User).count(),
+        "orders": db.query(models.Order).count(),
+        "payments": db.query(models.Payment).count(),
+        "revenue": sum(
+            payment.amount
+            for payment in db.query(models.Payment).all()
+        )
+    }
+def create_order_details_from_cart(db: Session, order_id: int, user_id: int):
+
+    cart_items = (
+        db.query(models.Cart)
+        .filter(models.Cart.user_id == user_id)
+        .all()
+    )
+
+    for item in cart_items:
+
+        product = (
+            db.query(models.Product)
+            .filter(models.Product.product_id == item.product_id)
+            .first()
         )
 
-    if category_id:
-        query = query.filter(
-            models.Product.category_id == category_id
-        )
+        if product:
 
-    return query.all()
+            detail = models.OrderDetail(
+                order_id=order_id,
+                product_id=item.product_id,
+                quantity=item.quantity,
+                price=product.price
+            )
+
+            db.add(detail)
+
+            # Reduce stock
+            product.stock -= item.quantity
+
+            # Remove from cart
+            db.delete(item)
+
+    db.commit()

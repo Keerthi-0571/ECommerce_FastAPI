@@ -1,6 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    UploadFile,
+    File,
+    Form
+)
+
 from sqlalchemy.orm import Session
 from typing import Optional
+import os
+import json
+import shutil
 
 from app.database import get_db
 from app import crud, schemas
@@ -11,17 +23,49 @@ router = APIRouter(
     tags=["Products"]
 )
 
+UPLOAD_FOLDER = "uploads"
+
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
 
 # -----------------------------
-# Create Product (Admin Only)
+# Create Product with Image (Admin Only)
 # -----------------------------
 @router.post("/", response_model=schemas.ProductResponse)
 def create_product(
-    product: schemas.ProductCreate,
+    product: str = Form(...),
+    image: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user=Depends(admin_only)
 ):
-    return crud.create_product(db, product)
+
+    product_data = schemas.ProductCreate(
+        **json.loads(product)
+    )
+
+    filename = None
+
+    if image:
+
+        filename = image.filename
+
+        filepath = os.path.join(
+            UPLOAD_FOLDER,
+            filename
+        )
+
+        with open(filepath, "wb") as buffer:
+
+            shutil.copyfileobj(
+                image.file,
+                buffer
+            )
+
+    return crud.create_product(
+        db,
+        product_data,
+        filename
+    )
 
 
 # -----------------------------
@@ -29,10 +73,11 @@ def create_product(
 # -----------------------------
 @router.get("/", response_model=list[schemas.ProductResponse])
 def get_products(
-    search: Optional[str] = Query(None, description="Search by product name"),
-    category_id: Optional[int] = Query(None, description="Filter by category"),
+    search: Optional[str] = Query(None),
+    category_id: Optional[int] = Query(None),
     db: Session = Depends(get_db)
 ):
+
     return crud.get_products(
         db=db,
         search=search,
@@ -48,9 +93,14 @@ def get_product(
     product_id: int,
     db: Session = Depends(get_db)
 ):
-    product = crud.get_product(db, product_id)
+
+    product = crud.get_product(
+        db,
+        product_id
+    )
 
     if product is None:
+
         raise HTTPException(
             status_code=404,
             detail="Product not found"
@@ -60,7 +110,7 @@ def get_product(
 
 
 # -----------------------------
-# Update Product (Admin Only)
+# Update Product
 # -----------------------------
 @router.put("/{product_id}", response_model=schemas.ProductResponse)
 def update_product(
@@ -69,23 +119,25 @@ def update_product(
     db: Session = Depends(get_db),
     current_user=Depends(admin_only)
 ):
-    updated_product = crud.update_product(
+
+    updated = crud.update_product(
         db,
         product_id,
         product
     )
 
-    if updated_product is None:
+    if updated is None:
+
         raise HTTPException(
             status_code=404,
             detail="Product not found"
         )
 
-    return updated_product
+    return updated
 
 
 # -----------------------------
-# Delete Product (Admin Only)
+# Delete Product
 # -----------------------------
 @router.delete("/{product_id}")
 def delete_product(
@@ -93,16 +145,28 @@ def delete_product(
     db: Session = Depends(get_db),
     current_user=Depends(admin_only)
 ):
-    deleted_product = crud.delete_product(
-        db,
-        product_id
-    )
 
-    if deleted_product is None:
+    # Get product first
+    product = crud.get_product(db, product_id)
+
+    if product is None:
         raise HTTPException(
             status_code=404,
             detail="Product not found"
         )
+
+    # Delete image from uploads folder
+    if product.image:
+        image_path = os.path.join(
+            UPLOAD_FOLDER,
+            product.image
+        )
+
+        if os.path.exists(image_path):
+            os.remove(image_path)
+
+    # Delete product from database
+    crud.delete_product(db, product_id)
 
     return {
         "message": "Product deleted successfully"
